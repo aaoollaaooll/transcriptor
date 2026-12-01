@@ -1,0 +1,511 @@
+<Window x:Class="Transcriptor.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Transcriptor"
+        Icon="Recursos/icono.ico"
+        Width="1320" Height="840" MinWidth="960" MinHeight="620"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource BgBrush}"
+        FontFamily="Segoe UI" FontSize="14.5"
+        Foreground="{StaticResource InkBrush}"
+        UseLayoutRounding="True"
+        AllowDrop="True"
+        PreviewDragEnter="OnWindowDragEnter"
+        PreviewDragOver="OnWindowDragOver"
+        PreviewDrop="OnWindowDrop"
+        PreviewKeyDown="OnPreviewKeyDown"
+        Closing="OnClosing">
+
+    <Window.Resources>
+        <DataTemplate x:Key="DocFullTemplate">
+            <Grid ToolTip="{Binding ToolTipText}" AutomationProperties.Name="{Binding DisplayName}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding StateGlyph}" FontFamily="{StaticResource IconFont}" FontSize="15"
+                           Foreground="{Binding StateBrush}" Margin="0,2,10,0" VerticalAlignment="Top"/>
+                <StackPanel Grid.Column="1">
+                    <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding StatusText}" FontSize="12.5" Margin="0,1,0,0"
+                               Foreground="{Binding StatusBrush}" TextTrimming="CharacterEllipsis"/>
+                    <ProgressBar Value="{Binding Progress, Mode=OneWay}" Maximum="1" Margin="0,6,0,2"
+                                 Visibility="{Binding ProgressVisibility}"/>
+                </StackPanel>
+                <Button x:Name="RemoveItem" Grid.Column="2" Style="{StaticResource IconButton}" Width="28" Height="28"
+                        MinHeight="28" FontSize="11" Content="&#xE711;" Margin="4,-2,0,0" VerticalAlignment="Top"
+                        Visibility="Hidden" Click="OnRemoveItemClick" Tag="{Binding}"
+                        ToolTip="Quitar de la lista" AutomationProperties.Name="Quitar de la lista"/>
+            </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                    <Setter TargetName="RemoveItem" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                    <Setter TargetName="RemoveItem" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- Barra contraída: ícono del tipo (PDF o imagen) con el estado en una insignia;
+             el nombre aparece al pasar el ratón. -->
+        <DataTemplate x:Key="DocCompactTemplate">
+            <Grid Width="30" Height="26" Background="Transparent" ToolTip="{Binding CompactToolTip}"
+                  AutomationProperties.Name="{Binding DisplayName}">
+                <TextBlock Text="{Binding TypeGlyph}" FontFamily="{StaticResource IconFont}" FontSize="18"
+                           Foreground="{StaticResource InkBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Margin="0,0,5,3"/>
+                <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="15" Height="15" CornerRadius="7.5"
+                        Background="{Binding StateBrush}" BorderBrush="White" BorderThickness="1.5">
+                    <TextBlock Text="{Binding StateGlyph}" FontFamily="{StaticResource IconFont}" FontSize="7.5"
+                               Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+            </Grid>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid x:Name="Root" Background="{StaticResource BgBrush}" SizeChanged="OnRootSizeChanged">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="ListColumn" Width="260"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- ================= Barra lateral (se contrae a una franja de íconos) ================= -->
+        <Border x:Name="ListPane" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0">
+            <Grid x:Name="ListGrid" Margin="10,8,10,10">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <!-- El ícono de Windows está pensado para un panel a la derecha: se refleja para la barra izquierda. -->
+                    <Button x:Name="ToggleListButton" Style="{StaticResource IconButton}" Width="40" Height="40" FontSize="16"
+                            Content="&#xE89F;" Click="OnToggleListClick" RenderTransformOrigin="0.5,0.5"
+                            ToolTip="Contraer la barra lateral" AutomationProperties.Name="Contraer la barra lateral">
+                        <Button.RenderTransform>
+                            <ScaleTransform ScaleX="-1"/>
+                        </Button.RenderTransform>
+                    </Button>
+                    <TextBlock x:Name="AppName" Grid.Column="1" Text="Transcriptor" FontSize="16" FontWeight="SemiBold"
+                               Margin="8,0,0,1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </Grid>
+
+                <Button x:Name="AddButton" Grid.Row="1" HorizontalContentAlignment="Stretch" Click="OnOpenClick"
+                        ToolTip="Elegir fotos o PDFs (Ctrl+O)" AutomationProperties.Name="Añadir archivos">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="&#xE710;" FontFamily="{StaticResource IconFont}" FontSize="14" VerticalAlignment="Center"
+                                   Foreground="{StaticResource AccentBrush}"/>
+                        <TextBlock x:Name="AddLabel" Grid.Column="1" Text="Añadir archivos" Margin="10,0,0,0" VerticalAlignment="Center"
+                                   FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="AddShortcut" Grid.Column="2" Text="Ctrl+O" Margin="8,0,0,0" VerticalAlignment="Center"
+                                   FontSize="12" Foreground="{StaticResource MutedBrush}"/>
+                    </Grid>
+                </Button>
+
+                <Button x:Name="PasteButton" Grid.Row="2" Style="{StaticResource GhostButton}" Margin="0,4,0,0"
+                        HorizontalContentAlignment="Stretch" Click="OnPasteClick" AutomationProperties.Name="Pegar imagen copiada"
+                        ToolTip="Pega una imagen que copiaste o una captura de pantalla (Windows + Shift + S)">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="&#xE77F;" FontFamily="{StaticResource IconFont}" FontSize="14" VerticalAlignment="Center"
+                                   Foreground="{StaticResource MutedBrush}"/>
+                        <TextBlock x:Name="PasteText" Grid.Column="1" Text="Pegar imagen copiada" Margin="10,0,0,0" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="PasteShortcut" Grid.Column="2" Text="Ctrl+V" Margin="8,0,0,0" VerticalAlignment="Center"
+                                   FontSize="12" Foreground="{StaticResource MutedBrush}"/>
+                    </Grid>
+                </Button>
+
+                <Grid x:Name="ListHeader" Grid.Row="3" Margin="4,14,0,4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="ListLabel" Text="DOCUMENTOS" FontSize="12" FontWeight="SemiBold"
+                               Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+                    <Button x:Name="ClearAllButton" Grid.Column="1" Style="{StaticResource IconButton}" Width="32" Height="32"
+                            MinHeight="32" FontSize="14" Content="&#xE74D;" Click="OnClearClick" Foreground="{StaticResource MutedBrush}"
+                            ToolTip="Borrar todo: quita todos los documentos de la lista y el texto que se guardó en esta computadora"
+                            AutomationProperties.Name="Borrar todo"/>
+                </Grid>
+                <Border x:Name="RailSeparator" Grid.Row="3" Height="1" Margin="6,12,6,8" Background="{StaticResource LineBrush}"
+                        Visibility="Collapsed"/>
+
+                <ListBox x:Name="DocList" Grid.Row="4" BorderThickness="0" Background="Transparent" Padding="0"
+                         ItemContainerStyle="{StaticResource DocItem}" ItemTemplate="{StaticResource DocFullTemplate}"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         SelectionChanged="OnDocSelected"
+                         AutomationProperties.Name="Documentos"/>
+
+                <TextBlock x:Name="EmptyListHint" Grid.Row="4" Margin="4,2,4,0" TextWrapping="Wrap" FontSize="13.5"
+                           Foreground="{StaticResource MutedBrush}" IsHitTestVisible="False"
+                           Text="Aquí aparecerán los documentos que abras."/>
+
+                <DockPanel x:Name="SideFooter" Grid.Row="5" Margin="0,8,0,0" LastChildFill="True">
+                    <Button x:Name="HelpButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="40" Height="40"
+                            FontSize="16" Content="&#xE897;" Click="OnHelpClick" Margin="4,0,0,0"
+                            ToolTip="Ayuda: cómo se usa y atajos de teclado" AutomationProperties.Name="Ayuda"/>
+                    <Button x:Name="LanguageButton" Style="{StaticResource GhostButton}" MinHeight="40" HorizontalContentAlignment="Left"
+                            Click="OnLanguageClick" ToolTip="Idioma en que están escritos los documentos"
+                            AutomationProperties.Name="Idioma de los documentos">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="&#xE774;" FontFamily="{StaticResource IconFont}" FontSize="16" VerticalAlignment="Center"
+                                       Foreground="{StaticResource MutedBrush}"/>
+                            <TextBlock x:Name="LanguageText" Grid.Column="1" Text="Español" Margin="10,0,6,0" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"/>
+                            <TextBlock x:Name="LanguageChevron" Grid.Column="2" Text="&#xE70D;" FontFamily="{StaticResource IconFont}"
+                                       FontSize="10" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
+                        </Grid>
+                    </Button>
+                </DockPanel>
+            </Grid>
+        </Border>
+
+        <!-- ================= Original y texto ================= -->
+        <Grid x:Name="Body" Grid.Column="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="OriginalColumn" Width="2*" MinWidth="0"/>
+                <ColumnDefinition x:Name="SplitterColumn" Width="Auto"/>
+                <ColumnDefinition x:Name="TextColumn" Width="3*" MinWidth="360"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- ===== Original ===== -->
+            <Grid x:Name="OriginalPane" Grid.Column="0" Background="{StaticResource ViewerBrush}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="52"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1">
+                    <Grid Margin="18,0,8,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Original" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <StackPanel x:Name="PageNav" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="PrevPageButton" Style="{StaticResource IconButton}" Content="&#xE76B;" FontSize="12"
+                                    Click="OnPrevPageClick" ToolTip="Página anterior" AutomationProperties.Name="Página anterior"/>
+                            <TextBlock x:Name="PageLabel" Text="Página 1 de 1" FontSize="13.5" Margin="4,0" VerticalAlignment="Center"
+                                       MinWidth="92" TextAlignment="Center"/>
+                            <Button x:Name="NextPageButton" Style="{StaticResource IconButton}" Content="&#xE76C;" FontSize="12"
+                                    Click="OnNextPageClick" ToolTip="Página siguiente" AutomationProperties.Name="Página siguiente"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <ScrollViewer x:Name="OriginalScroller" Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                              Focusable="False" PanningMode="Both"
+                              PreviewMouseWheel="OnOriginalWheel"
+                              PreviewMouseLeftButtonDown="OnOriginalMouseDown"
+                              PreviewMouseMove="OnOriginalMouseMove"
+                              PreviewMouseLeftButtonUp="OnOriginalMouseUp"
+                              SizeChanged="OnOriginalSizeChanged">
+                    <Border x:Name="PageFrame" Margin="16" HorizontalAlignment="Center" VerticalAlignment="Top"
+                            Background="White" BorderBrush="#CFD7DF" BorderThickness="1">
+                        <Image x:Name="OriginalImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"
+                               AutomationProperties.Name="Imagen de la página original"/>
+                    </Border>
+                </ScrollViewer>
+
+                <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24">
+                    <TextBlock x:Name="OriginalHint" Foreground="{StaticResource MutedBrush}" TextAlignment="Center"
+                               TextWrapping="Wrap" Visibility="Collapsed" IsHitTestVisible="False"/>
+                    <Button x:Name="OriginalPasswordButton" Margin="0,14,0,0" HorizontalAlignment="Center" Visibility="Collapsed"
+                            Click="OnOriginalPasswordClick" Content="Escribir la contraseña"/>
+                </StackPanel>
+
+                <Border Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,20,18"
+                        Background="White" CornerRadius="9" BorderBrush="{StaticResource ControlBorderBrush}" BorderThickness="1" Padding="2">
+                    <StackPanel Orientation="Horizontal">
+                        <Button Style="{StaticResource IconButton}" Content="&#xE71F;" Click="OnZoomOutClick"
+                                ToolTip="Alejar (Ctrl + rueda del ratón)" AutomationProperties.Name="Alejar"/>
+                        <Button Style="{StaticResource GhostButton}" FontSize="13" Padding="8,0" Click="OnZoomFitClick"
+                                ToolTip="Ajustar al ancho (también con doble clic en la página)">
+                            <TextBlock x:Name="ZoomLabel" Text="Ajustar"/>
+                        </Button>
+                        <Button Style="{StaticResource IconButton}" Content="&#xE8A3;" Click="OnZoomInClick"
+                                ToolTip="Acercar (Ctrl + rueda del ratón)" AutomationProperties.Name="Acercar"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <GridSplitter x:Name="Splitter" Grid.Column="1" Style="{StaticResource PaneSplitter}"
+                          HorizontalAlignment="Stretch" ResizeBehavior="PreviousAndNext"/>
+
+            <!-- ===== Texto ===== -->
+            <Grid x:Name="TextPane" Grid.Column="2" Background="{StaticResource SurfaceBrush}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="52"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1">
+                    <Grid Margin="20,0,10,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock x:Name="DocTitle" FontSize="15.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock x:Name="DocSubtitle" FontSize="12.5" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                        <ToggleButton x:Name="ToggleOriginalButton" Grid.Column="1" Style="{StaticResource GhostToggle}"
+                                      VerticalAlignment="Center" Margin="10,0,0,0" Click="OnToggleOriginalClick"
+                                      ToolTip="Mostrar u ocultar la imagen original junto al texto">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE8B9;" FontFamily="{StaticResource IconFont}" FontSize="14" VerticalAlignment="Center"/>
+                                <TextBlock Text="Ver original" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </ToggleButton>
+                    </Grid>
+                </Border>
+
+                <Grid Grid.Row="1" Margin="20,10,10,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Background="#EEF2F6" CornerRadius="8" Padding="3" HorizontalAlignment="Left"
+                            ToolTip="«Párrafos» junta los renglones para que el texto fluya (lo mejor para Word). «Saltos de línea» respeta dónde se corta cada renglón en la hoja.">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="ParagraphMode" GroupName="fmt" Style="{StaticResource SegmentRadio}"
+                                         Content="Párrafos" Checked="OnFormatChanged"/>
+                            <RadioButton x:Name="LinesMode" GroupName="fmt" Style="{StaticResource SegmentRadio}"
+                                         Content="Saltos de línea" Checked="OnFormatChanged"/>
+                        </StackPanel>
+                    </Border>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Letra" Foreground="{StaticResource MutedBrush}" FontSize="13" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                        <Button x:Name="FontSmaller" Style="{StaticResource GhostButton}" Width="36" Padding="0" Click="OnFontSmaller"
+                                ToolTip="Letra más chica (Ctrl + −)" AutomationProperties.Name="Letra más chica">
+                            <TextBlock Text="A−" FontSize="13"/>
+                        </Button>
+                        <Button x:Name="FontBigger" Style="{StaticResource GhostButton}" Width="36" Padding="0" Click="OnFontBigger"
+                                ToolTip="Letra más grande (Ctrl + +)" AutomationProperties.Name="Letra más grande">
+                            <TextBlock Text="A+" FontSize="17" FontWeight="SemiBold"/>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <Grid Grid.Row="2">
+                    <TextBox x:Name="TextOut" BorderThickness="0" Background="Transparent" MaxWidth="980"
+                             Padding="20,10,20,20" TextWrapping="Wrap" AcceptsReturn="True" AcceptsTab="True"
+                             VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                             FontFamily="Segoe UI" FontSize="18" Language="es-MX"
+                             FocusVisualStyle="{x:Null}" SelectionBrush="#245B85"
+                             TextChanged="OnTextChanged"
+                             AutomationProperties.Name="Texto reconocido"/>
+                    <StackPanel x:Name="WorkingHint" VerticalAlignment="Center" HorizontalAlignment="Center"
+                                Visibility="Collapsed" IsHitTestVisible="False" Margin="24">
+                        <TextBlock Text="&#xE895;" FontFamily="{StaticResource IconFont}" FontSize="28"
+                                   Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="WorkingText" Text="Leyendo el documento…" FontSize="17" Margin="0,12,0,4"
+                                   HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="WorkingSub" Text="Tarda unos segundos por página." Foreground="{StaticResource MutedBrush}"
+                                   HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Grid>
+
+                <Border Grid.Row="3" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0">
+                    <TextBlock x:Name="FooterInfo" Margin="20,8" FontSize="12.5" Foreground="{StaticResource MutedBrush}"
+                               TextTrimming="CharacterEllipsis"/>
+                </Border>
+            </Grid>
+
+            <!-- ===== Estado vacío (cubre original y texto) ===== -->
+            <Border x:Name="EmptyState" Grid.ColumnSpan="3" Background="{StaticResource SurfaceBrush}">
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="500" Margin="32">
+                    <TextBlock Text="&#xE8A5;" FontFamily="{StaticResource IconFont}" FontSize="44" Foreground="#A8B8C8"
+                               HorizontalAlignment="Center"/>
+                    <TextBlock Text="Abre un PDF o una foto para empezar" FontSize="24" FontWeight="SemiBold"
+                               HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,18,0,10"/>
+                    <TextBlock FontSize="15.5" Foreground="{StaticResource MutedBrush}" TextAlignment="Center" TextWrapping="Wrap"
+                               Text="Verás el original junto al texto para comprobar nombres, fechas y cantidades. Después podrás copiarlo o guardarlo en Word."/>
+                    <Button x:Name="EmptyOpenButton" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Center"
+                            Margin="0,26,0,0" MinHeight="48" Padding="26,0" FontSize="16" Click="OnOpenClick">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE8E5;" FontFamily="{StaticResource IconFont}" FontSize="16" VerticalAlignment="Center"/>
+                            <TextBlock Text="Abrir documentos" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <TextBlock FontSize="13.5" Foreground="{StaticResource MutedBrush}" TextAlignment="Center" TextWrapping="Wrap"
+                               Margin="0,14,0,0" Text="También puedes arrastrarlos a esta ventana o pegar una imagen con Ctrl+V."/>
+                    <TextBlock x:Name="EmptyNotice" FontSize="14" Foreground="{StaticResource ErrBrush}" TextAlignment="Center"
+                               TextWrapping="Wrap" Margin="0,16,0,0" Visibility="Collapsed"/>
+                </StackPanel>
+            </Border>
+
+            <!-- ===== Error (cubre original y texto) ===== -->
+            <Border x:Name="ErrorState" Grid.ColumnSpan="3" Background="{StaticResource SurfaceBrush}" Visibility="Collapsed">
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="520" Margin="32">
+                    <TextBlock Text="&#xE783;" FontFamily="{StaticResource IconFont}" FontSize="36" Foreground="{StaticResource ErrBrush}"
+                               HorizontalAlignment="Center"/>
+                    <TextBlock x:Name="ErrorTitle" FontSize="21" FontWeight="SemiBold" HorizontalAlignment="Center"
+                               TextAlignment="Center" TextWrapping="Wrap" Margin="0,14,0,8"/>
+                    <TextBlock x:Name="ErrorText" FontSize="15.5" Foreground="{StaticResource MutedBrush}" TextAlignment="Center" TextWrapping="Wrap"/>
+                    <WrapPanel HorizontalAlignment="Center" Margin="0,22,0,0">
+                        <Button x:Name="ErrorRetryButton" Style="{StaticResource PrimaryButton}" Margin="4" Click="OnRetryClick">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="14" VerticalAlignment="Center"/>
+                                <TextBlock Text="Intentar de nuevo" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Margin="4" Click="OnOpenClick" Content="Abrir otro archivo"/>
+                        <Button Margin="4" Click="OnRemoveClick" Content="Quitar de la lista"/>
+                    </WrapPanel>
+                    <Button x:Name="ErrorDetailsButton" Style="{StaticResource GhostButton}" HorizontalAlignment="Center" Margin="0,10,0,0"
+                            Click="OnErrorDetailsClick" Foreground="{StaticResource MutedBrush}" FontSize="13" Content="Ver detalles técnicos"/>
+                    <TextBox x:Name="ErrorDetails" Visibility="Collapsed" IsReadOnly="True" TextWrapping="Wrap" FontSize="12.5"
+                             Foreground="{StaticResource MutedBrush}" Background="{StaticResource BgBrush}" BorderThickness="0"
+                             Padding="10" Margin="0,6,0,0" MaxHeight="140" VerticalScrollBarVisibility="Auto"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- ================= Barra de acciones ================= -->
+        <Border x:Name="ActionBar" Grid.Row="1" Grid.ColumnSpan="2" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}"
+                BorderThickness="0,1,0,0">
+            <Grid Margin="16,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <DockPanel VerticalAlignment="Center" LastChildFill="True" Margin="0,0,20,0">
+                    <TextBlock x:Name="StatusIcon" DockPanel.Dock="Left" FontFamily="{StaticResource IconFont}" FontSize="15"
+                               VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <Button x:Name="CancelButton" DockPanel.Dock="Right" Margin="12,0,0,0" Visibility="Collapsed" Click="OnCancelClick"
+                            ToolTip="Deja de leer este documento. Las páginas ya leídas se conservan.">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE71A;" FontFamily="{StaticResource IconFont}" FontSize="12" VerticalAlignment="Center"/>
+                            <TextBlock Text="Detener" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="ResumeButton" DockPanel.Dock="Right" Margin="12,0,0,0" Visibility="Collapsed" Click="OnResumeClick"
+                            ToolTip="Sigue leyendo desde la página donde se detuvo">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE768;" FontFamily="{StaticResource IconFont}" FontSize="12" VerticalAlignment="Center"/>
+                            <TextBlock Text="Continuar lectura" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <ProgressBar x:Name="StatusProgress" DockPanel.Dock="Right" Width="90" Maximum="1" Margin="12,0,0,0"
+                                 VerticalAlignment="Center" Visibility="Collapsed"/>
+                    <TextBlock x:Name="StatusText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                               AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="Estado"/>
+                </DockPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <Button x:Name="CopyButton" Style="{StaticResource PrimaryButton}" Click="OnCopyClick"
+                            ToolTip="Copia todo el texto para pegarlo en Word, un correo, WhatsApp… (Ctrl+Shift+C)">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE8C8;" FontFamily="{StaticResource IconFont}" FontSize="15" VerticalAlignment="Center"/>
+                            <TextBlock Text="Copiar texto" Margin="9,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="SaveWordButton" Margin="8,0,0,0" Click="OnSaveWordClick" ToolTip="Guardar como documento de Word (Ctrl+S)">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE74E;" FontFamily="{StaticResource IconFont}" FontSize="15" VerticalAlignment="Center"/>
+                            <TextBlock Text="Guardar en Word" Margin="9,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="SaveTxtButton" Margin="8,0,0,0" Click="OnSaveTxtClick" Content="Guardar .txt"
+                            ToolTip="Guardar como texto simple, que se abre con el Bloc de notas"/>
+                    <Button x:Name="MoreButton" Margin="8,0,0,0" Click="OnMoreClick" AutomationProperties.Name="Más opciones"
+                            ToolTip="Más opciones: volver a leer, guardar todos, formato…">
+                        <Button.ContextMenu>
+                            <ContextMenu x:Name="MoreMenu" Placement="Top" Opened="OnMoreMenuOpened">
+                                <MenuItem x:Name="MenuRetry" Header="Volver a leer este documento" Click="OnRetryClick">
+                                    <MenuItem.Icon><TextBlock Text="&#xE72C;"/></MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem x:Name="MenuSaveAllWord" Header="Guardar todos en Word…" Click="OnSaveAllWordClick">
+                                    <MenuItem.Icon><TextBlock Text="&#xE792;"/></MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem x:Name="MenuSaveAllTxt" Header="Guardar todos como .txt…" Click="OnSaveAllTxtClick">
+                                    <MenuItem.Icon><TextBlock Text="&#xE792;"/></MenuItem.Icon>
+                                </MenuItem>
+                                <Separator/>
+                                <MenuItem x:Name="MenuPageMarkers" Header="Incluir «Página N de M» al copiar y guardar"
+                                          IsCheckable="True" Click="OnPageMarkersToggled"/>
+                                <MenuItem x:Name="MenuFixes" Header="Corregir errores típicos del OCR (EI → El…)"
+                                          IsCheckable="True" Click="OnFixesToggled"/>
+                                <MenuItem x:Name="MenuShowOriginal" Header="Mostrar la imagen original"
+                                          IsCheckable="True" Click="OnShowOriginalMenuToggled"/>
+                                <Separator/>
+                                <MenuItem x:Name="MenuOpenFolder" Header="Abrir la carpeta del archivo" Click="OnOpenFolderClick">
+                                    <MenuItem.Icon><TextBlock Text="&#xE838;"/></MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem x:Name="MenuStopAll" Header="Detener todas las lecturas" Click="OnStopAllClick">
+                                    <MenuItem.Icon><TextBlock Text="&#xE71A;"/></MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem x:Name="MenuRemove" Header="Quitar este documento de la lista" InputGestureText="Supr" Click="OnRemoveClick">
+                                    <MenuItem.Icon><TextBlock Text="&#xE711;"/></MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem x:Name="MenuClear" Header="Borrar todo (lista y texto guardado)…" Click="OnClearClick">
+                                    <MenuItem.Icon><TextBlock Text="&#xE74D;"/></MenuItem.Icon>
+                                </MenuItem>
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE712;" FontFamily="{StaticResource IconFont}" FontSize="15" VerticalAlignment="Center"/>
+                            <TextBlock Text="Más" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ================= Al arrastrar archivos encima ================= -->
+        <Border x:Name="DropOverlay" Grid.RowSpan="2" Grid.ColumnSpan="2" Background="#D9F6F8FA" Visibility="Collapsed"
+                AllowDrop="True" DragLeave="OnOverlayDragLeave">
+            <Grid IsHitTestVisible="False">
+                <Rectangle Margin="18" Stroke="{StaticResource AccentBrush}" StrokeThickness="2.5" StrokeDashArray="5 4"
+                           RadiusX="16" RadiusY="16"/>
+                <Border Background="White" CornerRadius="14" Padding="34,26" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
+                    <Border.Effect>
+                        <DropShadowEffect BlurRadius="24" ShadowDepth="4" Direction="270" Opacity="0.15"/>
+                    </Border.Effect>
+                    <StackPanel>
+                        <TextBlock Text="&#xE896;" FontFamily="{StaticResource IconFont}" FontSize="34" Foreground="{StaticResource AccentBrush}"
+                                   HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="DropTitle" Text="Suelta para leer" FontSize="21" FontWeight="SemiBold"
+                                   HorizontalAlignment="Center" Margin="0,12,0,0"/>
+                        <TextBlock x:Name="DropDetail" FontSize="14" Foreground="{StaticResource MutedBrush}"
+                                   HorizontalAlignment="Center" TextAlignment="Center" Margin="0,6,0,0" Visibility="Collapsed"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+
+    </Grid>
+</Window>

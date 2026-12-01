@@ -1,0 +1,14 @@
+# Archivos de compilación
+bin/
+obj/
+.vs/
+*.user
+
+# El .exe no va en el código: se sube como «Release» en GitHub
+publicar/
+
+# Resultados que dejan las pruebas
+pruebas/resultados/
+
+# Material de revisión interno (menciona para quién es el programa y muestra el diseño viejo)
+docs/
