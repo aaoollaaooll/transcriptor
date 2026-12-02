@@ -25,6 +25,7 @@ public static class Dialogos
             "Compara el texto con el original de la izquierda. Al bajar por el texto, la página original lo sigue.",
             "Corrige lo que haga falta directamente en el texto. Las palabras dudosas se subrayan en rojo.",
             "Copia el texto o guárdalo en Word. En «Más» puedes guardar todos los documentos de una vez.",
+            "Para leer varios documentos como uno solo: acomódalos en la lista (arrástralos, usa Alt+↑ y Alt+↓, o el botón de ordenar) y pulsa «Todos juntos». Se copian y guardan en ese orden.",
             "Lo leído se queda en la lista aunque cierres el programa. Cuando ya no lo necesites, usa «Borrar todo» (en «Más» o en la papelera junto a la lista).",
         };
         for (int i = 0; i < steps.Length; i++)
@@ -62,6 +63,8 @@ public static class Dialogos
             ("Doble clic en el original", "Ajustar la página al ancho"),
             ("Supr", "Quitar de la lista el documento elegido"),
             ("Ctrl + B", "Contraer o expandir la barra lateral"),
+            ("Alt + ↑ / Alt + ↓", "Subir o bajar en la lista el documento elegido"),
+            ("Ctrl + J", "Ver todos los documentos juntos, en el orden de la lista"),
         };
         var table = new Grid();
         table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(190) });

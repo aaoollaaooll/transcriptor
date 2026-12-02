@@ -27,7 +27,9 @@
                 <TextBlock Text="{Binding StateGlyph}" FontFamily="{StaticResource IconFont}" FontSize="15"
                            Foreground="{Binding StateBrush}" Margin="0,2,10,0" VerticalAlignment="Top"/>
                 <StackPanel Grid.Column="1">
-                    <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock FontWeight="SemiBold" TextTrimming="CharacterEllipsis">
+                        <Run Text="{Binding PositionLabel, Mode=OneWay}" Foreground="{StaticResource MutedBrush}"/><Run Text="{Binding DisplayName, Mode=OneWay}"/>
+                    </TextBlock>
                     <TextBlock Text="{Binding StatusText}" FontSize="12.5" Margin="0,1,0,0"
                                Foreground="{Binding StatusBrush}" TextTrimming="CharacterEllipsis"/>
                     <ProgressBar Value="{Binding Progress, Mode=OneWay}" Maximum="1" Margin="0,6,0,2"
@@ -143,10 +145,15 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="ListLabel" Text="DOCUMENTOS" FontSize="12" FontWeight="SemiBold"
                                Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
-                    <Button x:Name="ClearAllButton" Grid.Column="1" Style="{StaticResource IconButton}" Width="32" Height="32"
+                    <Button x:Name="SortButton" Grid.Column="1" Style="{StaticResource IconButton}" Width="32" Height="32"
+                            MinHeight="32" FontSize="14" Content="&#xE8CB;" Click="OnSortClick" Foreground="{StaticResource MutedBrush}"
+                            ToolTip="Ordenar la lista (también puedes arrastrar los documentos o usar Alt+↑ y Alt+↓)"
+                            AutomationProperties.Name="Ordenar la lista"/>
+                    <Button x:Name="ClearAllButton" Grid.Column="2" Style="{StaticResource IconButton}" Width="32" Height="32"
                             MinHeight="32" FontSize="14" Content="&#xE74D;" Click="OnClearClick" Foreground="{StaticResource MutedBrush}"
                             ToolTip="Borrar todo: quita todos los documentos de la lista y el texto que se guardó en esta computadora"
                             AutomationProperties.Name="Borrar todo"/>
@@ -157,7 +164,9 @@
                 <ListBox x:Name="DocList" Grid.Row="4" BorderThickness="0" Background="Transparent" Padding="0"
                          ItemContainerStyle="{StaticResource DocItem}" ItemTemplate="{StaticResource DocFullTemplate}"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                         SelectionChanged="OnDocSelected"
+                         SelectionChanged="OnDocSelected" AllowDrop="True"
+                         PreviewMouseLeftButtonDown="OnListMouseDown" PreviewMouseMove="OnListMouseMove"
+                         DragOver="OnListDragOver" DragLeave="OnListDragLeave" Drop="OnListDrop"
                          AutomationProperties.Name="Documentos"/>
 
                 <TextBlock x:Name="EmptyListHint" Grid.Row="4" Margin="4,2,4,0" TextWrapping="Wrap" FontSize="13.5"
@@ -209,7 +218,8 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="Original" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="OriginalTitle" Text="Original" FontWeight="SemiBold" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"/>
                         <StackPanel x:Name="PageNav" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button x:Name="PrevPageButton" Style="{StaticResource IconButton}" Content="&#xE76B;" FontSize="12"
                                     Click="OnPrevPageClick" ToolTip="Página anterior" AutomationProperties.Name="Página anterior"/>
@@ -279,14 +289,24 @@
                             <TextBlock x:Name="DocTitle" FontSize="15.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                             <TextBlock x:Name="DocSubtitle" FontSize="12.5" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
-                        <ToggleButton x:Name="ToggleOriginalButton" Grid.Column="1" Style="{StaticResource GhostToggle}"
-                                      VerticalAlignment="Center" Margin="10,0,0,0" Click="OnToggleOriginalClick"
-                                      ToolTip="Mostrar u ocultar la imagen original junto al texto">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xE8B9;" FontFamily="{StaticResource IconFont}" FontSize="14" VerticalAlignment="Center"/>
-                                <TextBlock Text="Ver original" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </ToggleButton>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <ToggleButton x:Name="ToggleCombinedButton" Style="{StaticResource GhostToggle}" Margin="10,0,0,0"
+                                          Click="OnToggleCombinedClick" Visibility="Collapsed"
+                                          ToolTip="Muestra todos los documentos como un solo texto, en el orden de la lista (Ctrl+J)">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE8F1;" FontFamily="{StaticResource IconFont}" FontSize="14" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Todos juntos" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </ToggleButton>
+                            <ToggleButton x:Name="ToggleOriginalButton" Style="{StaticResource GhostToggle}"
+                                          Margin="6,0,0,0" Click="OnToggleOriginalClick"
+                                          ToolTip="Mostrar u ocultar la imagen original junto al texto">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE8B9;" FontFamily="{StaticResource IconFont}" FontSize="14" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Ver original" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </ToggleButton>
+                        </StackPanel>
                     </Grid>
                 </Border>
 
@@ -454,7 +474,7 @@
                                     <MenuItem.Icon><TextBlock Text="&#xE792;"/></MenuItem.Icon>
                                 </MenuItem>
                                 <Separator/>
-                                <MenuItem x:Name="MenuPageMarkers" Header="Incluir «Página N de M» al copiar y guardar"
+                                <MenuItem x:Name="MenuPageMarkers" Header="Incluir separadores de página y de documento al copiar y guardar"
                                           IsCheckable="True" Click="OnPageMarkersToggled"/>
                                 <MenuItem x:Name="MenuFixes" Header="Corregir errores típicos del OCR (EI → El…)"
                                           IsCheckable="True" Click="OnFixesToggled"/>

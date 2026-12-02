@@ -16,6 +16,8 @@ public sealed class Ajustes
     public bool ApplyFixes { get; set; } = true;
     public bool ShowOriginal { get; set; } = true;
     public bool ShowList { get; set; } = true;
+    /// <summary>Mostrar todos los documentos juntos, en el orden de la lista.</summary>
+    public bool CombinedView { get; set; }
 
     static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Transcriptor", "ajustes.json");

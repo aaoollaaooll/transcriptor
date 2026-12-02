@@ -55,10 +55,12 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DocList.ItemsSource = _docs;
-        _docs.CollectionChanged += (_, _) => { UpdateListChrome(); MarkListDirty(); };
+        _docs.CollectionChanged += (_, _) => { Renumber(); UpdateListChrome(); MarkListDirty(); ScheduleCombinedRebuild(); };
         _noticeTimer.Tick += (_, _) => EndNotice();
         _syncTimer.Tick += (_, _) => { _syncTimer.Stop(); SyncOriginalToText(); };
         _saveTimer.Tick += (_, _) => SaveSession();
+        _combineTimer.Tick += (_, _) => OnCombineTimer();
+        BuildDocListMenu();
         TextOut.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(OnTextScrolled));
         TextOut.PreviewMouseWheel += OnTextMouseWheel;
 
@@ -72,6 +74,7 @@ public partial class MainWindow : Window
         ApplySidebarMode();
         ApplyOriginalVisibility();
         RestoreSession();
+        _combined = _ajustes.CombinedView && _docs.Count >= 2;
         UpdateListChrome();
         ShowSelected();
     }
@@ -152,7 +155,11 @@ public partial class MainWindow : Window
     {
         DocumentItem? first = null;
         var skipped = new List<string>();
-        foreach (var path in ExpandPaths(paths))
+        var incoming = ExpandPaths(paths).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        // Windows entrega los archivos elegidos o arrastrados en un orden raro (primero el que tenía el foco):
+        // se acomodan por nombre, como en el Explorador. Después se pueden reordenar a mano.
+        if (incoming.Count > 1) incoming.Sort((a, b) => NaturalCompare(NaturalKey(a), NaturalKey(b)));
+        foreach (var path in incoming)
         {
             if (!DocumentProcessor.IsSupported(path))
             {
@@ -193,7 +200,12 @@ public partial class MainWindow : Window
         {
             DocList.SelectedItem = first;
             DocList.ScrollIntoView(first);
-            if (_shownDoc == null) ShowSelected();
+            if (_combined)
+            {
+                _combineTimer.Stop();
+                ShowCombined(scrollTo: first);
+            }
+            else if (_shownDoc == null) ShowSelected();
         }
         if (skipped.Count == 1)
             ShowNotice($"Se omitió «{skipped[0]}»: no es una foto ni un PDF.", NoticeKind.Warning);
@@ -234,6 +246,11 @@ public partial class MainWindow : Window
         _docs.Add(doc);
         DocList.SelectedItem = doc;
         DocList.ScrollIntoView(doc);
+        if (_combined)
+        {
+            _combineTimer.Stop();
+            ShowCombined(scrollTo: doc);
+        }
         StartQueue();
     }
 
@@ -276,6 +293,7 @@ public partial class MainWindow : Window
         doc.State = DocState.Working;
         doc.RefreshStatus();
         if (doc == Selected) RefreshChrome();
+        ScheduleCombinedRebuild();
 
         string? lang = _languageTag;
         string? password = doc.Password;
@@ -323,6 +341,7 @@ public partial class MainWindow : Window
         MarkDirty(doc);
         if (doc == Selected) RefreshChrome();
         RefreshStatusBar();
+        ScheduleCombinedRebuild();
     }
 
     static void MarkStopped(DocumentItem doc)
@@ -335,7 +354,8 @@ public partial class MainWindow : Window
     void OnUpdate(DocumentItem doc, CancellationTokenSource cts, ProcessUpdate update)
     {
         if (doc.Cts != cts || !_docs.Contains(doc)) return;
-        bool selected = doc == Selected;
+        bool selected = !_combined && doc == Selected; // su texto es el que se ve
+        bool viewed = doc == ViewDoc;                   // su original es el que se ve
         switch (update)
         {
             case PdfPasswordUpdate p:
@@ -346,9 +366,9 @@ public partial class MainWindow : Window
             case TotalPagesUpdate t:
                 doc.TotalPages = t.Total;
                 doc.RefreshStatus();
-                if (selected)
+                if (selected) UpdateHeader(doc);
+                if (viewed)
                 {
-                    UpdateHeader(doc);
                     UpdatePageNav(doc);
                     if (OriginalImage.Source == null) RequestPreview(doc);
                 }
@@ -380,8 +400,9 @@ public partial class MainWindow : Window
                     UpdateFooter();
                     UpdateActionButtons();
                     RefreshStatusBar();
-                    if (doc.ViewPage == p.Page.Number && p.Page.RotationDegrees != 0) RequestPreview(doc);
                 }
+                if (viewed && doc.ViewPage == p.Page.Number && p.Page.RotationDegrees != 0) RequestPreview(doc);
+                ScheduleCombinedRebuild();
                 break;
         }
     }
@@ -392,13 +413,27 @@ public partial class MainWindow : Window
 
     void OnDocSelected(object sender, SelectionChangedEventArgs e)
     {
-        ShowSelected();
         MarkListDirty();
+        if (_syncingSelection) return;
+        if (_combined)
+        {
+            // En «Todos juntos» la lista funciona como índice: lleva el texto a ese documento.
+            if (Selected is { } doc) ScrollToDocInCombined(doc);
+            RefreshChrome();
+            return;
+        }
+        ShowSelected();
     }
 
     /// <summary>Muestra el documento elegido completo: texto, original y controles.</summary>
     void ShowSelected()
     {
+        CheckCombinedStillValid();
+        if (_combined)
+        {
+            ShowCombined(keepScroll: true);
+            return;
+        }
         var doc = Selected;
         bool changed = doc != _shownDoc;
         _shownDoc = doc;
@@ -429,11 +464,14 @@ public partial class MainWindow : Window
     void RefreshChrome()
     {
         var doc = Selected;
-        Title = doc == null ? "Transcriptor" : $"{doc.DisplayName} — Transcriptor";
-        EmptyState.Visibility = doc == null ? Visibility.Visible : Visibility.Collapsed;
+        Title = _combined ? "Todos juntos — Transcriptor" : doc == null ? "Transcriptor" : $"{doc.DisplayName} — Transcriptor";
+        EmptyState.Visibility = doc == null && !_combined ? Visibility.Visible : Visibility.Collapsed;
         ActionBar.Visibility = _docs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ToggleCombinedButton.Visibility = _docs.Count >= 2 ? Visibility.Visible : Visibility.Collapsed;
+        ToggleCombinedButton.IsChecked = _combined;
+        UpdateOriginalTitle();
 
-        bool failed = doc?.State == DocState.Failed;
+        bool failed = !_combined && doc?.State == DocState.Failed;
         ErrorState.Visibility = failed ? Visibility.Visible : Visibility.Collapsed;
         if (doc != null && failed)
         {
@@ -445,7 +483,18 @@ public partial class MainWindow : Window
             ErrorRetryButton.IsEnabled = CanRetry(doc);
         }
 
-        if (doc != null)
+        if (_combined)
+        {
+            UpdateCombinedHeader();
+            if (ViewDoc is { } view) UpdatePageNav(view);
+            bool nothingYet = !_docs.Any(d => d.HasText) && _docs.Any(d => d.State is DocState.Working or DocState.Waiting);
+            WorkingHint.Visibility = nothingYet ? Visibility.Visible : Visibility.Collapsed;
+            WorkingText.Text = "Leyendo los documentos…";
+            WorkingSub.Text = "Se juntan en el orden de la lista.";
+            TextOut.IsReadOnly = true; // las correcciones se hacen en cada documento
+            SpellCheck.SetIsEnabled(TextOut, false);
+        }
+        else if (doc != null)
         {
             UpdateHeader(doc);
             UpdatePageNav(doc);
@@ -493,15 +542,26 @@ public partial class MainWindow : Window
 
     void UpdateActionButtons()
     {
+        MoreButton.IsEnabled = _docs.Count > 0;
+        if (_combined)
+        {
+            CopyButton.IsEnabled = CombinedCanCopy;
+            SaveWordButton.IsEnabled = SaveTxtButton.IsEnabled = CombinedCanSave;
+            return;
+        }
         var doc = Selected;
         bool hasText = doc != null && doc.HasText && doc.State != DocState.Failed && !string.IsNullOrWhiteSpace(TextOut.Text);
         CopyButton.IsEnabled = hasText;
         SaveWordButton.IsEnabled = SaveTxtButton.IsEnabled = hasText && doc!.IsFinished;
-        MoreButton.IsEnabled = _docs.Count > 0;
     }
 
     void UpdateFooter()
     {
+        if (_combined)
+        {
+            UpdateCombinedFooter();
+            return;
+        }
         var doc = Selected;
         if (doc == null || doc.State == DocState.Failed || !doc.HasText)
         {
@@ -540,7 +600,7 @@ public partial class MainWindow : Window
 
     void OnTextChanged(object sender, TextChangedEventArgs e)
     {
-        if (_settingText) return;
+        if (_settingText || _combined) return;
         var doc = Selected;
         if (doc == null || !doc.IsFinished) return;
         doc.EditedText = TextOut.Text;
@@ -716,7 +776,7 @@ public partial class MainWindow : Window
 
     void OnOriginalPasswordClick(object sender, RoutedEventArgs e)
     {
-        var doc = Selected;
+        var doc = ViewDoc;
         if (doc == null) return;
         string? password = PasswordPrompt.Ask(this, doc.DisplayName, wrongBefore: false);
         if (password == null) return;
@@ -822,13 +882,13 @@ public partial class MainWindow : Window
         return false;
     }
 
-    void OnPrevPageClick(object sender, RoutedEventArgs e) => GoToPage((Selected?.ViewPage ?? 1) - 1);
-    void OnNextPageClick(object sender, RoutedEventArgs e) => GoToPage((Selected?.ViewPage ?? 1) + 1);
+    void OnPrevPageClick(object sender, RoutedEventArgs e) => GoToPage((ViewDoc?.ViewPage ?? 1) - 1);
+    void OnNextPageClick(object sender, RoutedEventArgs e) => GoToPage((ViewDoc?.ViewPage ?? 1) + 1);
 
     /// <summary>Muestra una página del original y lleva el texto al comienzo de esa página.</summary>
     void GoToPage(int page)
     {
-        var doc = Selected;
+        var doc = ViewDoc;
         if (doc == null) return;
         page = Math.Clamp(page, 1, Math.Max(1, doc.KnownPages));
         bool changed = page != doc.ViewPage;
@@ -836,14 +896,7 @@ public partial class MainWindow : Window
         UpdatePageNav(doc);
         if (changed) RequestPreview(doc);
 
-        var marker = TextFormatter.FindPageMarkers(TextOut.Text).FirstOrDefault(m => m.Page == page);
-        if (marker.Page != page) return; // esa página todavía no se ha leído
-        _syncFromOriginal = true;
-        TextOut.ScrollToLine(TextOut.GetLineIndexFromCharacterIndex(marker.Index));
-        TextOut.UpdateLayout();
-        var rect = TextOut.GetRectFromCharacterIndex(marker.Index);
-        if (!rect.IsEmpty) TextOut.ScrollToVerticalOffset(Math.Max(0, TextOut.VerticalOffset + rect.Top - 14));
-        Dispatcher.BeginInvoke(() => _syncFromOriginal = false, DispatcherPriority.Background);
+        if (TextIndexOf(doc, page) is int index) ScrollTextTo(index); // si no, esa página todavía no se ha leído
     }
 
     void OnTextScrolled(object sender, ScrollChangedEventArgs e)
@@ -856,13 +909,38 @@ public partial class MainWindow : Window
     /// <summary>Cuando se recorre el texto, el original cambia a la página que se está leyendo.</summary>
     void SyncOriginalToText()
     {
-        var doc = Selected;
-        if (doc == null || doc.KnownPages <= 1 || _syncFromOriginal) return;
+        if (_syncFromOriginal) return;
         int line = TextOut.GetFirstVisibleLineIndex();
         if (line < 0) return;
         int probe = Math.Min(line + 2, Math.Max(0, TextOut.LineCount - 1));
         int index = TextOut.GetCharacterIndexFromLineIndex(probe);
         if (index < 0) return;
+
+        if (_combined)
+        {
+            // En «Todos juntos» el original y la lista siguen al documento que se está leyendo.
+            var (current, currentPage) = LocateInCombined(index);
+            if (current == null) return;
+            bool docChanged = current != _combinedDoc;
+            if (!docChanged && currentPage == current.ViewPage) return;
+            _combinedDoc = current;
+            current.ViewPage = currentPage;
+            if (docChanged)
+            {
+                _syncingSelection = true;
+                DocList.SelectedItem = current;
+                _syncingSelection = false;
+                DocList.ScrollIntoView(current);
+                UpdateOriginalTitle();
+                RefreshStatusBar();
+            }
+            UpdatePageNav(current);
+            RequestPreview(current);
+            return;
+        }
+
+        var doc = Selected;
+        if (doc == null || doc.KnownPages <= 1) return;
 
         int page = 1;
         foreach (var m in TextFormatter.FindPageMarkers(TextOut.Text))
@@ -953,7 +1031,7 @@ public partial class MainWindow : Window
         _ajustes.ShowOriginal = show;
         _ajustes.Save();
         ApplyOriginalVisibility();
-        if (show && Selected is { } doc) RequestPreview(doc);
+        if (show && ViewDoc is { } doc) RequestPreview(doc);
     }
 
     void ApplyOriginalVisibility()
@@ -1038,9 +1116,10 @@ public partial class MainWindow : Window
 
     void OnCopyClick(object sender, RoutedEventArgs e)
     {
+        if (!CopyButton.IsEnabled) return;
         var doc = Selected;
-        if (doc == null || !CopyButton.IsEnabled) return;
-        string text = ExportText(doc, TextOut.Text);
+        if (!_combined && doc == null) return;
+        string text = _combined ? TextFormatter.ForExport(TextOut.Text, _ajustes.IncludePageMarkers) : ExportText(doc!, TextOut.Text);
         bool copied = false;
         for (int i = 0; i < 5 && !copied; i++)
         {
@@ -1053,7 +1132,16 @@ public partial class MainWindow : Window
             return;
         }
 
-        int missing = doc.KnownPages - doc.Pages.Count;
+        if (_combined)
+        {
+            int incomplete = _docs.Count(d => d.State != DocState.Done);
+            ShowNotice(incomplete == 0
+                ? $"Se copiaron los {_docs.Count} documentos juntos, en el orden de la lista. Ya puedes pegarlo con Ctrl+V."
+                : $"Se copió lo ya leído de los documentos ({incomplete} sin terminar o sin leer).", incomplete == 0 ? NoticeKind.Success : NoticeKind.Info);
+            return;
+        }
+
+        int missing = doc!.KnownPages - doc.Pages.Count;
         if (missing > 0)
         {
             string ready = doc.Pages.Count == 1 ? "la página ya leída" : $"las {doc.Pages.Count} páginas ya leídas";
@@ -1073,23 +1161,24 @@ public partial class MainWindow : Window
 
     void SaveAs(string filter, string extension, Action<string, string> write)
     {
-        var doc = Selected;
-        if (doc == null || !SaveWordButton.IsEnabled) return;
+        if (!SaveWordButton.IsEnabled) return;
+        var doc = _combined ? _docs.FirstOrDefault(d => d.Source.FilePath != null) ?? _docs.FirstOrDefault() : Selected;
+        if (doc == null) return;
         var dlg = new SaveFileDialog
         {
-            Title = "Guardar texto",
+            Title = _combined ? "Guardar todos los documentos juntos" : "Guardar texto",
             Filter = filter,
             DefaultExt = extension,
             AddExtension = true,
             OverwritePrompt = true,
-            FileName = SafeName(Path.GetFileNameWithoutExtension(doc.DisplayName)) + extension,
+            FileName = (_combined ? "Documentos juntos" : SafeName(Path.GetFileNameWithoutExtension(doc.DisplayName))) + extension,
             InitialDirectory = DefaultFolder(doc),
         };
         if (dlg.ShowDialog(this) != true) return;
 
         try
         {
-            write(dlg.FileName, ExportText(doc, TextOut.Text));
+            write(dlg.FileName, _combined ? TextFormatter.ForExport(TextOut.Text, _ajustes.IncludePageMarkers) : ExportText(doc, TextOut.Text));
             ShowNotice($"Guardado: {Path.GetFileName(dlg.FileName)} (en «{FolderLabel(dlg.FileName)}»).");
         }
         catch (IOException)
@@ -1233,6 +1322,7 @@ public partial class MainWindow : Window
         _dirty.Remove(doc);
         Sesion.DeleteDoc(doc);
         InvalidatePreview(doc);
+        if (_combinedDoc == doc) _combinedDoc = null;
         if (_docs.Count > 0) DocList.SelectedIndex = Math.Min(index, _docs.Count - 1);
         ShowSelected();
     }
@@ -1406,8 +1496,14 @@ public partial class MainWindow : Window
         else if (ctrl && e.Key is Key.OemPlus or Key.Add) { SetFont(TextOut.FontSize + 2); e.Handled = true; }
         else if (ctrl && e.Key is Key.OemMinus or Key.Subtract) { SetFont(TextOut.FontSize - 2); e.Handled = true; }
         else if (ctrl && e.Key == Key.B) { OnToggleListClick(this, e); e.Handled = true; }
-        else if (ctrl && e.Key == Key.PageDown) { GoToPage((Selected?.ViewPage ?? 1) + 1); e.Handled = true; }
-        else if (ctrl && e.Key == Key.PageUp) { GoToPage((Selected?.ViewPage ?? 1) - 1); e.Handled = true; }
+        else if (ctrl && e.Key == Key.PageDown) { GoToPage((ViewDoc?.ViewPage ?? 1) + 1); e.Handled = true; }
+        else if (ctrl && e.Key == Key.PageUp) { GoToPage((ViewDoc?.ViewPage ?? 1) - 1); e.Handled = true; }
+        else if (ctrl && e.Key == Key.J) { SetCombined(!_combined); e.Handled = true; }
+        else if (mods == ModifierKeys.Alt && e.Key == Key.System && (e.SystemKey is Key.Up or Key.Down) && Selected != null)
+        {
+            MoveSelected(e.SystemKey == Key.Up ? -1 : 1);
+            e.Handled = true;
+        }
         else if (e.Key == Key.Delete && DocList.IsKeyboardFocusWithin) { OnRemoveClick(this, e); e.Handled = true; }
     }
 
@@ -1415,6 +1511,11 @@ public partial class MainWindow : Window
 
     void OnWindowDragEnter(object sender, DragEventArgs e)
     {
+        if (e.Data.GetDataPresent(DocDragFormat))
+        {
+            e.Effects = DragDropEffects.None; // reordenar: solo se puede soltar sobre la lista
+            return;
+        }
         if (e.Data.GetData(DataFormats.FileDrop) is string[] files)
         {
             var all = ExpandPaths(files).ToList();
@@ -1442,6 +1543,11 @@ public partial class MainWindow : Window
 
     void OnWindowDragOver(object sender, DragEventArgs e)
     {
+        if (e.Data.GetDataPresent(DocDragFormat))
+        {
+            e.Effects = DragDropEffects.None;
+            return;
+        }
         e.Effects = _dropAllowed && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
     }
@@ -1450,6 +1556,7 @@ public partial class MainWindow : Window
 
     void OnWindowDrop(object sender, DragEventArgs e)
     {
+        if (e.Data.GetDataPresent(DocDragFormat)) return; // lo atiende la lista
         DropOverlay.Visibility = Visibility.Collapsed;
         if (e.Data.GetData(DataFormats.FileDrop) is string[] files)
         {
@@ -1581,6 +1688,19 @@ public partial class MainWindow : Window
     public void ShowLinesModeForCapture() => LinesMode.IsChecked = true;
     public void ShowToastForCapture(string text) => ShowNotice(text);
     public void ClearAllForCapture() => ClearAll();
+    public void CombineForCapture() => SetCombined(true);
+    public string DocOrderForCapture() => string.Join(", ", _docs.Select(d => d.PositionLabel + d.DisplayName));
+
+    /// <summary>«2:0,1:2» mueve el documento del lugar 2 al 0 y luego el del 1 al 2 (contando desde 0).</summary>
+    public void MoveForCapture(string moves)
+    {
+        foreach (var move in moves.Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var parts = move.Split(':');
+            int from = int.Parse(parts[0]), to = int.Parse(parts[1]);
+            if (from >= 0 && from < _docs.Count) MoveDocument(_docs[from], to);
+        }
+    }
     public void PasteFileForCapture(string path) => AddPastedImage(File.ReadAllBytes(path));
 
     /// <summary>Simula una corrección a mano al final del texto.</summary>

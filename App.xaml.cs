@@ -61,12 +61,13 @@ public partial class App : Application
 
         // Captura de la ventana para revisar el diseño:
         //   --captura <salida.png> [--elegir N] [--tamano 1320x840] [--pagina N]
-        //             [--estado renglones|arrastrar|leyendo|aviso:<texto>] <archivos…>
+        //             [--estado renglones|arrastrar|leyendo|aviso:<texto>…] [--mover 2:0,1:2] [--juntos si] <archivos…>
         if (capture)
         {
             var rest = args.Skip(2).ToList();
             int select = 0, page = 1;
-            string state = "";
+            string state = "", moves = "";
+            bool combined = false;
             win.SetCaptureSize(1320, 840);
             while (rest.Count >= 2 && rest[0].StartsWith("--"))
             {
@@ -75,6 +76,8 @@ public partial class App : Application
                     case "--elegir": select = int.Parse(rest[1]); break;
                     case "--estado": state = rest[1]; break;
                     case "--pagina": page = int.Parse(rest[1]); break;
+                    case "--mover": moves = rest[1]; break;          // «2:0,1:2» (lugares desde 0)
+                    case "--juntos": combined = rest[1] == "si"; break;
                     case "--tamano":
                         var wh = rest[1].Split('x');
                         win.SetCaptureSize(double.Parse(wh[0]), double.Parse(wh[1]));
@@ -116,6 +119,12 @@ public partial class App : Application
                     await win.WaitUntilIdleAsync();
                 }
             }
+            if (moves.Length > 0) win.MoveForCapture(moves);
+            if (combined)
+            {
+                win.CombineForCapture();
+                await Task.Delay(500);
+            }
             await win.WaitForPreviewAsync();
             if (page > 1)
             {
@@ -131,6 +140,13 @@ public partial class App : Application
             await Task.Delay(state == "leyendo" ? 50 : 400);
             win.SaveSnapshot(args[1]);
             if (state == "flotantes") await win.SaveFloatingForCapture(Path.ChangeExtension(args[1], null));
+            if (combined || moves.Length > 0)
+            {
+                var utf8 = new UTF8Encoding(false);
+                File.WriteAllText(args[1] + ".orden.txt", win.DocOrderForCapture(), utf8);
+                File.WriteAllText(args[1] + ".pantalla.txt", win.TextForCapture(), utf8);
+                File.WriteAllText(args[1] + ".exportado.txt", TextFormatter.ForExport(win.TextForCapture(), false), utf8);
+            }
             if (sessionDir != null)
             {
                 win.FlushSession();

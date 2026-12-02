@@ -85,7 +85,26 @@ public sealed class DocumentItem : INotifyPropertyChanged
     }
 
     /// <summary>Lo que aparece al pasar el ratón cuando la barra lateral está contraída.</summary>
-    public string CompactToolTip => DisplayName + System.Environment.NewLine + StatusText;
+    public string CompactToolTip => (Position > 0 ? $"{Position}. " : "") + DisplayName + System.Environment.NewLine + StatusText;
+
+    int _position;
+    bool _showPosition;
+
+    /// <summary>Lugar en la lista (1, 2, 3…): es el orden en que se juntan en «Todos juntos».</summary>
+    public int Position => _position;
+
+    /// <summary>«2. » antes del nombre cuando hay varios documentos.</summary>
+    public string PositionLabel => _showPosition ? $"{_position}. " : "";
+
+    public void SetPosition(int position, bool show)
+    {
+        if (_position == position && _showPosition == show) return;
+        _position = position;
+        _showPosition = show;
+        Notify(nameof(Position));
+        Notify(nameof(PositionLabel));
+        Notify(nameof(CompactToolTip));
+    }
 
     double _progress;
     public double Progress
