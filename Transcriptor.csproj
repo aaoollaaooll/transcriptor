@@ -14,7 +14,7 @@
     <ApplicationIcon>Recursos\icono.ico</ApplicationIcon>
     <Product>Transcriptor</Product>
     <Description>Convierte fotos y PDFs en texto, sin internet.</Description>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <DefaultItemExcludes>$(DefaultItemExcludes);publicar/**;pruebas/**;herramientas/**</DefaultItemExcludes>
   </PropertyGroup>
 

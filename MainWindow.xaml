@@ -85,6 +85,7 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
@@ -141,7 +142,23 @@
                     </Grid>
                 </Button>
 
-                <Grid x:Name="ListHeader" Grid.Row="3" Margin="4,14,0,4">
+                <Button x:Name="CreatePdfButton" Grid.Row="3" Style="{StaticResource GhostButton}" Margin="0,4,0,0"
+                        HorizontalContentAlignment="Stretch" Click="OnCreatePdfClick" IsEnabled="False"
+                        AutomationProperties.Name="Crear un PDF con los documentos"
+                        ToolTip="Junta las fotos y PDFs de la lista en un solo PDF, en el orden que elijas">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="&#xE8A5;" FontFamily="{StaticResource IconFont}" FontSize="14" VerticalAlignment="Center"
+                                   Foreground="{StaticResource MutedBrush}"/>
+                        <TextBlock x:Name="CreatePdfText" Grid.Column="1" Text="Crear un PDF" Margin="10,0,0,0" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"/>
+                    </Grid>
+                </Button>
+
+                <Grid x:Name="ListHeader" Grid.Row="4" Margin="4,14,0,4">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
@@ -158,10 +175,10 @@
                             ToolTip="Borrar todo: quita todos los documentos de la lista y el texto que se guardó en esta computadora"
                             AutomationProperties.Name="Borrar todo"/>
                 </Grid>
-                <Border x:Name="RailSeparator" Grid.Row="3" Height="1" Margin="6,12,6,8" Background="{StaticResource LineBrush}"
+                <Border x:Name="RailSeparator" Grid.Row="4" Height="1" Margin="6,12,6,8" Background="{StaticResource LineBrush}"
                         Visibility="Collapsed"/>
 
-                <ListBox x:Name="DocList" Grid.Row="4" BorderThickness="0" Background="Transparent" Padding="0"
+                <ListBox x:Name="DocList" Grid.Row="5" BorderThickness="0" Background="Transparent" Padding="0"
                          ItemContainerStyle="{StaticResource DocItem}" ItemTemplate="{StaticResource DocFullTemplate}"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          SelectionChanged="OnDocSelected" AllowDrop="True"
@@ -169,11 +186,11 @@
                          DragOver="OnListDragOver" DragLeave="OnListDragLeave" Drop="OnListDrop"
                          AutomationProperties.Name="Documentos"/>
 
-                <TextBlock x:Name="EmptyListHint" Grid.Row="4" Margin="4,2,4,0" TextWrapping="Wrap" FontSize="13.5"
+                <TextBlock x:Name="EmptyListHint" Grid.Row="5" Margin="4,2,4,0" TextWrapping="Wrap" FontSize="13.5"
                            Foreground="{StaticResource MutedBrush}" IsHitTestVisible="False"
                            Text="Aquí aparecerán los documentos que abras."/>
 
-                <DockPanel x:Name="SideFooter" Grid.Row="5" Margin="0,8,0,0" LastChildFill="True">
+                <DockPanel x:Name="SideFooter" Grid.Row="6" Margin="0,8,0,0" LastChildFill="True">
                     <Button x:Name="HelpButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="40" Height="40"
                             FontSize="16" Content="&#xE897;" Click="OnHelpClick" Margin="4,0,0,0"
                             ToolTip="Ayuda: cómo se usa y atajos de teclado" AutomationProperties.Name="Ayuda"/>
@@ -472,6 +489,9 @@
                                 </MenuItem>
                                 <MenuItem x:Name="MenuSaveAllTxt" Header="Guardar todos como .txt…" Click="OnSaveAllTxtClick">
                                     <MenuItem.Icon><TextBlock Text="&#xE792;"/></MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem x:Name="MenuCreatePdf" Header="Crear un PDF con los documentos…" Click="OnCreatePdfClick">
+                                    <MenuItem.Icon><TextBlock Text="&#xE8A5;"/></MenuItem.Icon>
                                 </MenuItem>
                                 <Separator/>
                                 <MenuItem x:Name="MenuPageMarkers" Header="Incluir separadores de página y de documento al copiar y guardar"

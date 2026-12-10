@@ -613,6 +613,7 @@ public partial class MainWindow : Window
     {
         EmptyListHint.Visibility = _docs.Count == 0 && _ajustes.ShowList ? Visibility.Visible : Visibility.Collapsed;
         ClearAllButton.Visibility = _docs.Count > 0 ? Visibility.Visible : Visibility.Hidden;
+        UpdateCreatePdfButtons();
         ListLabel.Text = _docs.Count == 0 ? "DOCUMENTOS" : $"DOCUMENTOS ({_docs.Count})";
         ActionBar.Visibility = _docs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (_docs.Count > 0) EmptyNotice.Visibility = Visibility.Collapsed;
@@ -977,17 +978,18 @@ public partial class MainWindow : Window
     {
         bool full = _ajustes.ShowList;
         var textVisibility = full ? Visibility.Visible : Visibility.Collapsed;
-        AppName.Visibility = AddLabel.Visibility = PasteText.Visibility = textVisibility;
+        AppName.Visibility = AddLabel.Visibility = PasteText.Visibility = CreatePdfText.Visibility = textVisibility;
         LanguageText.Visibility = LanguageChevron.Visibility = textVisibility;
         ListHeader.Visibility = textVisibility;
         RailSeparator.Visibility = full ? Visibility.Collapsed : Visibility.Visible;
 
-        foreach (var button in new Button[] { AddButton, PasteButton, LanguageButton })
+        foreach (var button in new Button[] { AddButton, PasteButton, CreatePdfButton, LanguageButton })
         {
             if (full) button.ClearValue(PaddingProperty);
             else button.Padding = new Thickness(0);
         }
-        AddButton.HorizontalContentAlignment = PasteButton.HorizontalContentAlignment = full ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
+        AddButton.HorizontalContentAlignment = PasteButton.HorizontalContentAlignment = CreatePdfButton.HorizontalContentAlignment =
+            full ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
         LanguageButton.HorizontalContentAlignment = full ? HorizontalAlignment.Left : HorizontalAlignment.Center;
         DockPanel.SetDock(HelpButton, full ? Dock.Right : Dock.Bottom);
         HelpButton.Margin = full ? new Thickness(4, 0, 0, 0) : new Thickness(0, 4, 0, 0);
@@ -1003,6 +1005,9 @@ public partial class MainWindow : Window
         PasteButton.ToolTip = full
             ? "Pega una imagen que copiaste o una captura de pantalla (Windows + Shift + S)"
             : "Pegar imagen copiada (Ctrl+V)";
+        CreatePdfButton.ToolTip = full
+            ? "Junta las fotos y PDFs de la lista en un solo PDF, en el orden que elijas"
+            : "Crear un PDF con los documentos de la lista";
 
         SetListWidth(full ? ListWidthFor(Root.ActualWidth) : RailWidth);
         UpdateListChrome();

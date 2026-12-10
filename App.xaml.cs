@@ -66,7 +66,7 @@ public partial class App : Application
         {
             var rest = args.Skip(2).ToList();
             int select = 0, page = 1;
-            string state = "", moves = "";
+            string state = "", moves = "", pdfOut = "", pdfSize = "carta";
             bool combined = false;
             win.SetCaptureSize(1320, 840);
             while (rest.Count >= 2 && rest[0].StartsWith("--"))
@@ -78,6 +78,8 @@ public partial class App : Application
                     case "--pagina": page = int.Parse(rest[1]); break;
                     case "--mover": moves = rest[1]; break;          // «2:0,1:2» (lugares desde 0)
                     case "--juntos": combined = rest[1] == "si"; break;
+                    case "--pdf": pdfOut = rest[1]; break;             // crea un PDF con toda la lista
+                    case "--hoja": pdfSize = rest[1]; break;           // carta | a4 | imagen
                     case "--tamano":
                         var wh = rest[1].Split('x');
                         win.SetCaptureSize(double.Parse(wh[0]), double.Parse(wh[1]));
@@ -120,6 +122,12 @@ public partial class App : Application
                 }
             }
             if (moves.Length > 0) win.MoveForCapture(moves);
+            if (pdfOut.Length > 0)
+            {
+                var made = await win.CreatePdfForCaptureAsync(pdfOut, pdfSize);
+                File.WriteAllText(pdfOut + ".resultado.txt", made == null ? "ERROR"
+                    : $"páginas={made.Pages} bytes={made.Bytes}\n" + string.Join("\n", made.Problems), new UTF8Encoding(false));
+            }
             if (combined)
             {
                 win.CombineForCapture();
@@ -140,6 +148,7 @@ public partial class App : Application
             await Task.Delay(state == "leyendo" ? 50 : 400);
             win.SaveSnapshot(args[1]);
             if (state == "flotantes") await win.SaveFloatingForCapture(Path.ChangeExtension(args[1], null));
+            if (state == "dialogo-pdf") await win.SaveCreatePdfDialogForCapture(Path.ChangeExtension(args[1], null) + "-crear-pdf.png");
             if (combined || moves.Length > 0)
             {
                 var utf8 = new UTF8Encoding(false);

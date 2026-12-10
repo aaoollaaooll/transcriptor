@@ -26,6 +26,7 @@ public static class Dialogos
             "Corrige lo que haga falta directamente en el texto. Las palabras dudosas se subrayan en rojo.",
             "Copia el texto o guárdalo en Word. En «Más» puedes guardar todos los documentos de una vez.",
             "Para leer varios documentos como uno solo: acomódalos en la lista (arrástralos, usa Alt+↑ y Alt+↓, o el botón de ordenar) y pulsa «Todos juntos». Se copian y guardan en ese orden.",
+            "Para hacer un PDF con varias fotos o PDFs, usa «Crear un PDF»: eliges cuáles van, en qué orden y el tamaño de hoja.",
             "Lo leído se queda en la lista aunque cierres el programa. Cuando ya no lo necesites, usa «Borrar todo» (en «Más» o en la papelera junto a la lista).",
         };
         for (int i = 0; i < steps.Length; i++)

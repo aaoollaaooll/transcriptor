@@ -18,6 +18,8 @@ public sealed class Ajustes
     public bool ShowList { get; set; } = true;
     /// <summary>Mostrar todos los documentos juntos, en el orden de la lista.</summary>
     public bool CombinedView { get; set; }
+    /// <summary>Tamaño de hoja para las fotos al crear un PDF: Carta, A4 o ComoLaImagen.</summary>
+    public string PdfPageSize { get; set; } = "Carta";
 
     static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Transcriptor", "ajustes.json");
